@@ -26,6 +26,7 @@ import serial
 from serial.tools import list_ports
 from protocol import Frames, RH, PassTracker, reading
 from recording import Recordings
+from passage_delivery import PassageDelivery, bind_comparison
 from labels import Labels
 
 VERSION = '0.2.5'
@@ -55,7 +56,7 @@ def atomic_json(path, data):
 
 
 class Monitor:
-    def __init__(self, data_dir, expected_serial=SERIAL, disk_min_bytes=256*1024**2):
+    def __init__(self, data_dir, expected_serial=SERIAL, disk_min_bytes=256*1024**2, passage_url='', passage_token=''):
         self.root = Path(data_dir)
         self.root.mkdir(parents=True, exist_ok=True)
         self.serial = expected_serial
@@ -64,6 +65,13 @@ class Monitor:
         self.commands = queue.Queue(maxsize=12)
         self.recordings = Recordings(self.root / 'recordings',disk_min_bytes)
         self.labels = Labels(self.root/'labels',self.recordings,PRESETS)
+        self.passage_delivery = None
+        self.passage_error = None
+        if passage_url or passage_token:
+            try:
+                self.passage_delivery = PassageDelivery(self.root, passage_url, passage_token)
+            except ValueError as error:
+                self.passage_error = str(error)
         self.config = {'channels': ['E2', 'E1', 'F3', 'F5'], 'step': 4,
                        'enter': [90] * 4, 'exit': [80] * 4, 'minimumMs': 2000}
         if (self.root / 'config.json').exists():
@@ -129,6 +137,8 @@ class Monitor:
                      nativeStats=copy.deepcopy(self.native_stats), nowMonotonic=now,
                      timingHistory=[[p for p in h if p[0] >= now - 30] for h in self.timing_history],
                      recording=self.recordings.status(), recordingActive=self.state['timingArmed'],
+                     passageDelivery=(dict(self.passage_delivery.status) if self.passage_delivery
+                                      else dict(enabled=False, lastError=self.passage_error)),
                      diskFreeBytes=shutil.disk_usage(self.root).free,
                      diskMinimumBytes=self.recordings.disk_min_bytes,
                      ageSeconds=round(age, 2) if age is not None else None,
@@ -146,6 +156,16 @@ class Monitor:
                 or ticket['epoch'] != self.stream_epoch
                 or self.state['timingArmed'] or (self.recordings.status() or {}).get('closing')):
             raise ValueError('本体ボタンの背景取得は、記録していないLIVEの4ch監視で行ってください')
+
+    def comparison_binding(self, command):
+        if 'comparison' not in command:
+            return None
+        if (self.passage_delivery is None or self.mode != 'timing'
+                or command.get('purpose', 'observation') != 'observation'):
+            raise ValueError('通過送信を有効にしたRH計測で比較を開始してください')
+        return bind_comparison(command['comparison'],
+                               [PRESETS[ch] for ch in self.config['channels']],
+                               self.passage_delivery.clock_id)
 
     def request(self, command):
         if not isinstance(command, dict):
@@ -166,6 +186,8 @@ class Monitor:
         else:
             raise ValueError('操作内容を確認してください')
         with self.lock:
+            if action == 'arm':
+                self.comparison_binding(command)
             if action=='arm' and (self.mode not in ['monitor','timing'] or shutil.disk_usage(self.root).free < self.recordings.disk_min_bytes):
                 raise ValueError('記録モードと空き容量を確認してください')
             if self.state['connection'] != 'live':
@@ -268,7 +290,8 @@ class Monitor:
             purpose = cmd.get('purpose','observation')
             if purpose not in ['observation','software_test']:
                 raise ValueError('記録目的が不正です')
-            self.state['session'] = self.recordings.start(dict(
+            binding = self.comparison_binding(cmd)
+            context = dict(
                 appVersion=VERSION, purpose=purpose, serial=self.serial, firmware=self.state['firmware'],
                 config=copy.deepcopy(self.config), nativeApi=36 if self.mode=='timing' else None,
                 hostRequestedSettings='gain30/offset10/bw1/noden256',
@@ -278,7 +301,10 @@ class Monitor:
                 profileCommand='pilots '+','.join(str(PRESETS[x]) for x in self.config['channels']),
                 background=dict(saved=self.background is not None,active=self.background_active,
                                 recordedAt=self.background.get('recordedAt') if self.background else None),
-                crcErrorsStart=f.errors if f else 0),kind='scanner' if self.mode=='monitor' else 'native')
+                crcErrorsStart=f.errors if f else 0)
+            if binding is not None:
+                context['passageComparison'] = binding
+            self.state['session'] = self.recordings.start(context, kind='scanner' if self.mode=='monitor' else 'native')
             self.state['timingArmed'] = True
             return True
         if action == 'configure':
@@ -730,6 +756,8 @@ def serve(monitor, bind, port):
 
     server = ThreadingHTTPServer((bind, port), Handler)
     server.daemon_threads = True
+    if monitor.passage_delivery:
+        monitor.passage_delivery.start()
     monitor.thread.start()
     print(f'C5 monitor {VERSION} HTTP {bind}:{port}', flush=True)
     def terminate(_signum, _frame):
@@ -742,6 +770,8 @@ def serve(monitor, bind, port):
         monitor.stop.set()
         monitor.thread.join(timeout=3)
         monitor.recordings.shutdown()
+        if monitor.passage_delivery:
+            monitor.passage_delivery.close()
         scanner_replay.close()
         server.server_close()
 
@@ -758,4 +788,6 @@ if __name__ == '__main__':
         parser.error('Specify --serial or C5_SERIAL as six colon-separated hexadecimal bytes')
     if args.disk_min_mib < 1:
         parser.error('--disk-min-mib must be positive')
-    serve(Monitor(args.data, args.serial.upper(),args.disk_min_mib*1024**2), args.bind, args.port)
+    serve(Monitor(args.data, args.serial.upper(), args.disk_min_mib*1024**2,
+                  passage_url=os.environ.get('C5_PASSAGE_URL', ''),
+                  passage_token=os.environ.get('C5_PASSAGE_TOKEN', '')), args.bind, args.port)

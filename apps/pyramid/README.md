@@ -49,7 +49,7 @@ No C5 flashing, arbitrary shell commands or arbitrary filesystem APIs exist.
 
 ## Verification
 
-`python3 -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button`
+`python3 -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button test_passage_delivery`
 
 Tests cover CRC failure/resynchronization, truncated frames, counter wrap,
 late/multiple events, minimum interval, missing controls, duplicate frequencies,

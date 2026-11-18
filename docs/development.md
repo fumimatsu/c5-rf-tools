@@ -10,7 +10,7 @@ Python 3.10以上、Node.js（JS構文チェック用）を用意します。
 cd apps/pyramid
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button
+.venv/Scripts/python -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button test_passage_delivery
 node --check ui.js
 node --check labels-ui.js
 .venv/Scripts/python server.py --serial 00:00:00:00:00:01 --data .local/dev-data

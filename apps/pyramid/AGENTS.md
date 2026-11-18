@@ -32,7 +32,7 @@ changes. The recording formats are in `docs/0.2.2-recording-labels.md`.
 
 ## Verification
 
-Run `python -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button` and `node --check ui.js` and `node --check labels-ui.js` after
+Run `python -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button test_passage_delivery` and `node --check ui.js` and `node --check labels-ui.js` after
 UI/protocol changes. Report hardware and browser checks separately from local tests.
 RF ON/OFF is not gate-pass accuracy. Report unverified physical passes, USB
 reconnection and whole-device restart separately from service restart tests.
