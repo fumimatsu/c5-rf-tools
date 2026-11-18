@@ -29,7 +29,7 @@ from recording import Recordings
 from passage_delivery import PassageDelivery, bind_comparison
 from labels import Labels
 
-VERSION = '0.2.5'
+VERSION = '0.2.6'
 SERIAL = os.environ.get('C5_SERIAL', '')
 BANDS = {
     'R': [5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917],
