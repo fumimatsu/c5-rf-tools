@@ -119,8 +119,15 @@ class PassageDelivery:
                     continue
                 if event.get('mhz') != binding['frequencyMHz']:
                     raise ValueError('Committed pass frequency differs from its comparison binding')
+                # An RH report received after arming can describe a peak from
+                # before arming. Use the archive's monotonic clock, including
+                # both ends, at the same precision as Writer's duration.
+                peak = event['peakMonotonic']
+                start = metadata['startMonotonic']
+                if peak < start or round(peak - start, 6) > metadata['duration']:
+                    continue
                 payload = dict(binding, schemaVersion=1, eventId=event['id'],
-                               peakMonotonicMs=round(event['peakMonotonic'] * 1000),
+                               peakMonotonicMs=round(peak * 1000),
                                usbRttMs=round(event['rttMs'], 3))
                 raw = json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False)
                 identity = (payload['raceRunId'], payload['sourceId'], payload['eventId'])

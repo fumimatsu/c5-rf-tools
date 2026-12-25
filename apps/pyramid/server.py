@@ -306,6 +306,9 @@ class Monitor:
                 context['passageComparison'] = binding
             self.state['session'] = self.recordings.start(context, kind='scanner' if self.mode=='monitor' else 'native')
             self.state['timingArmed'] = True
+            if self.mode == 'timing':
+                self.state['message'] = ('C5ネイティブ通過検出／比較用の通過送信あり' if binding is not None
+                                         else 'C5ネイティブ通過検出／端末内の試験記録')
             return True
         if action == 'configure':
             self.config = cmd['config']
@@ -336,6 +339,8 @@ class Monitor:
         self.recordings.stop(reason)
         self.state['timingArmed'] = False
         self.state['session'] = None
+        if self.mode == 'timing' and self.passage_delivery:
+            self.state['message'] = 'C5ネイティブ通過検出／記録停止'
 
     def apply_safe(self,port,f,cmd):
         try:

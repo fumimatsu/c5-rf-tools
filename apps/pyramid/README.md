@@ -1,4 +1,4 @@
-# C5 Pyramid Monitor 0.2.5
+# C5 Pyramid Monitor 0.2.6
 
 AI Pyramid-Pro / Ubuntu 22.04 / Python 3.10 + system pySerial 3.5.
 Target: a XIAO ESP32-C5 running C5MK 1.2.5+xiaoc5, selected by USB serial.
@@ -46,6 +46,35 @@ No C5 flashing, arbitrary shell commands or arbitrary filesystem APIs exist.
   does not stop the service. Clock mapping across separate gates is unimplemented.
 
 `passes.jsonl` contains local experimental events, including rejection reasons.
+
+## Optional comparison delivery (0.2.6)
+
+Delivery is off by default. Standard UI recordings remain local. This option
+requires a separately configured comparison receiver on a trusted network.
+Do not assume a standard race application provides this endpoint. No official
+laps or standings are written by the monitor.
+
+1. Set `C5_PASSAGE_URL` (HTTP or HTTPS, path `/api/v1/passage-observations`)
+   and `C5_PASSAGE_TOKEN` in the service environment. Keep credentials off the
+   command line and out of the repository. Use HTTPS where available.
+2. Prepare the receiver's comparison run and use the existing authenticated
+   control request `POST /api/control` in live RH timing mode. Set `action`
+   to `arm`, `purpose` to `observation` and `comparison` to the returned
+   mapping with `raceRunId`, `sourceId`, `checkpointId`, `participantId`,
+   `rfSlot` (0–3), `frequencyMHz` and `mappingRevision` (positive integer).
+   One mapping applies to one slot in this recording. Use a new run for a rerun.
+3. Check `passageDelivery` in `GET /api/state`. The worker reads committed
+   native rows and queues accepted peaks from the assigned slot within the
+   recording interval. Local recording boundaries are independent of race
+   GO and STOP. Receipt or delivery can be later than the peak. Out-of-range
+   peaks remain in the recording. The original event is never rewritten.
+
+The local `passage-delivery.sqlite3` queue survives service restarts. A
+matching 201 stored or 200 duplicate acknowledgment completes delivery.
+Missing acknowledgments, timeouts, 429 and server errors retry with the same
+identity and payload. Rejected events stay available for inspection. Check
+pending deliveries before changing the destination. To disable the worker,
+remove both settings and restart between recordings.
 
 ## Verification
 

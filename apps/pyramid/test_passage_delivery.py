@@ -28,12 +28,15 @@ class PassageDeliveryTests(unittest.TestCase):
         self.recordings = Recordings(self.root / 'recordings')
         self.addCleanup(self.recordings.shutdown)
 
-    def archive(self):
+    def archive(self, extra_passes=()):
         binding = bind_comparison(BINDING, [5685, 5705, 5780, 5820], self.delivery.clock_id)
         rid = self.recordings.start(dict(passageComparison=binding))
-        self.recordings.append('pass', PASS, 2)
+        self.peak = self.recordings.last.started
+        self.recordings.append('pass', dict(PASS, peakMonotonic=self.peak), 2)
         self.recordings.append('pass', dict(PASS, id='rejected', accepted=False), 2)
         self.recordings.append('pass', dict(PASS, id='unmapped'), 0)
+        for name, delta in extra_passes:
+            self.recordings.append('pass', dict(PASS, id=name, peakMonotonic=self.peak + delta), 2)
         self.recordings.shutdown()
         return (self.recordings.root / (rid + '.sqlite3')).resolve()
 
@@ -55,10 +58,59 @@ class PassageDeliveryTests(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0][1], 'pending')
             event = json.loads(rows[0][0])
-            self.assertEqual(event['peakMonotonicMs'], 183421)
+            self.assertEqual(event['peakMonotonicMs'], round(self.peak * 1000))
             self.assertEqual(event['raceRunId'], 'run-a')
             self.assertEqual(event['clockId'], self.delivery.clock_id)
         self.assertEqual(archive.read_bytes(), before)
+
+    def test_peak_outside_recording_stays_archived_but_cannot_enter_next_run(self):
+        archive = self.archive([('before-arm', -.1), ('invalid-future', 3600)])
+        before = archive.read_bytes()
+        with closing(self.delivery.database()) as db:
+            self.delivery.import_archive(db, archive)
+            self.assertEqual(db.execute('SELECT event FROM outbox').fetchall(), [('pass-001',)])
+        self.assertEqual(archive.read_bytes(), before)
+
+    def test_more_than_one_batch_imported_once_even_when_reopened(self):
+        archive = self.archive([('pass-extra-' + str(i), 0) for i in range(70)])
+        with closing(self.delivery.database()) as db:
+            self.delivery.import_archive(db, archive)
+            self.assertNotIn(archive, self.delivery.ignored)
+            resumed = PassageDelivery(self.root, URL, 'fixture-token')
+            resumed.import_archive(db, archive)
+            resumed.import_archive(db, archive)
+            self.assertIn(archive, resumed.ignored)
+            self.assertEqual(db.execute('SELECT count(*) FROM outbox').fetchone(), (71,))
+            bodies = [json.loads(row[0]) for row in db.execute('SELECT body FROM outbox')]
+            self.assertEqual({p['clockId'] for p in bodies}, {self.delivery.clock_id})
+
+    def test_ordinary_recording_does_not_enable_delivery_or_reveal_configuration(self):
+        monitor = Monitor(self.root / 'service')
+        self.addCleanup(monitor.recordings.shutdown)
+        monitor.mode = 'timing'
+        monitor.state['connection'] = 'live'
+        with self.assertRaises(ValueError):
+            monitor.request(dict(action='arm', comparison=BINDING))
+        monitor.apply(None, None, dict(action='arm'))
+        self.assertNotIn('passageComparison', monitor.recordings.last.meta['context'])
+        self.assertFalse(monitor.snapshot()['passageDelivery']['enabled'])
+        self.assertFalse((monitor.root / 'passage-delivery.sqlite3').exists())
+
+    def test_non_comparison_archive_never_queues_even_when_delivery_configured(self):
+        monitor = Monitor(self.root, 'fixture-serial', passage_url=URL, passage_token='fixture-token')
+        self.addCleanup(monitor.recordings.shutdown)
+        monitor.mode = 'timing'
+        monitor.state['connection'] = 'live'
+        monitor.apply(None, None, dict(action='arm'))
+        monitor.recordings.append('pass', dict(PASS, peakMonotonic=monitor.recordings.last.started), 2)
+        monitor.recordings.shutdown()
+        delivery = monitor.passage_delivery
+        delivery.opener = MagicMock()
+        with closing(delivery.database()) as db:
+            delivery.cycle(db)
+            self.assertEqual(db.execute('SELECT count(*) FROM outbox').fetchone(), (0,))
+        delivery.opener.open.assert_not_called()
+        self.assertNotIn('fixture-token', json.dumps(monitor.snapshot()))
 
     def test_lost_ack_retries_original_body_after_process_restart(self):
         archive = self.archive()
@@ -110,6 +162,9 @@ class PassageDeliveryTests(unittest.TestCase):
         monitor.apply(None, None, monitor.commands.get_nowait())
         self.assertTrue(monitor.state['timingArmed'])
         self.assertEqual(monitor.recordings.last.meta['context']['passageComparison']['raceRunId'], 'run-a')
+        self.assertIn('比較用の通過送信あり', monitor.snapshot()['message'])
+        monitor.apply(None, None, dict(action='disarm'))
+        self.assertNotIn('送信あり', monitor.snapshot()['message'])
 
 
 if __name__ == '__main__':
