@@ -5,7 +5,7 @@ ESP32-C5とC5MKを使う、5.8 GHz帯の電波監視・計測用ソフトウェ�
 | アプリ | 機能 | 使い方 |
 |---|---|---|
 | Tab5 0.6.1 | 4ch監視、ウォーターフォール、背景保存、レベル・安定性の表示 | [Tab5ガイド](apps/tab5/README.md) |
-| Pyramid 0.2.5 | LANでの監視、2/4 MHz帯域走査、全受信フレーム・RH記録、独立した通過ラベル、LEDメーターと背景取得ボタン | [Pyramidガイド](apps/pyramid/README.md) |
+| Pyramid 0.2.6 | LANでの監視、2/4 MHz帯域走査、全受信フレーム・RH記録、独立した通過ラベル、LEDメーターと背景取得ボタン、比較用の通過送信（任意） | [Pyramidガイド](apps/pyramid/README.md) |
 
 ## 動作環境
 

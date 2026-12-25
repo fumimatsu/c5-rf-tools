@@ -10,7 +10,7 @@ Python 3.10以上、Node.js（JS構文チェック用）を用意します。
 cd apps/pyramid
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button
+.venv/Scripts/python -m unittest -v test_protocol test_recording test_portability test_scanner test_scanner_http test_led_meter test_background_button test_passage_delivery
 node --check ui.js
 node --check labels-ui.js
 .venv/Scripts/python server.py --serial 00:00:00:00:00:01 --data .local/dev-data
@@ -34,7 +34,7 @@ Linuxでは `.venv/bin/python` に読み替えます。`http://127.0.0.1:8765/` 
 
 1. 対象ホストとC5を確認します。C5のUSBシリアルは `/etc/c5-monitor.env` に `C5_SERIAL=<C5_SERIAL>` の形式で設定します。シリアル・接続設定・認証情報は展開先で管理します。
 2. `systemctl cat c5-monitor.service` と `/api/state` で実行パス、版、C5シリアル、記録状態を確認。
-3. 新しいソースを `/opt/c5-monitor/<新しい版>` など実行中の版と別の場所へ配置。
+3. 新しいソースを `/opt/c5-monitor/<新しい版>` など実行中の版と別の場所へ配置。0.2.6では送信機能を使わない場合も `passage_delivery.py` を含めます。[比較用送信](../apps/pyramid/README.md#optional-comparison-delivery-026)は既定で無効です。
 4. 新しい場所でPythonテストを実行。既存のUSB所有サービスを動かしたまま、2つ目の受信プロセスを起動しない。
 5. 旧アプリとユニット定義を保存。記録と終了処理の停止を確認してから、環境ファイルと新ユニットのパスを照合。
 6. サービス定義を更新し、daemon-reload / restart。`/var/lib/c5-monitor` を保持する。
